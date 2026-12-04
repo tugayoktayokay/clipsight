@@ -34,4 +34,25 @@ final class ClipSightCoreTests: XCTestCase {
         XCTAssertEqual(store.items.count, 1)
         XCTAssertEqual(store.items.first?.text, "hello world")
     }
+
+    func testLLMEndpointNormalizationAndResponseParsing() throws {
+        XCTAssertEqual(
+            LLMClient.normalizeEndpoint("http://localhost:11434")?.absoluteString,
+            "http://localhost:11434/v1/chat/completions"
+        )
+        XCTAssertEqual(
+            LLMClient.normalizeEndpoint("http://localhost:11434/v1")?.absoluteString,
+            "http://localhost:11434/v1/chat/completions"
+        )
+        XCTAssertEqual(
+            LLMClient.normalizeEndpoint("https://api.openai.com/v1/chat/completions")?.absoluteString,
+            "https://api.openai.com/v1/chat/completions"
+        )
+        XCTAssertNil(LLMClient.normalizeEndpoint("file:///etc/passwd"))
+
+        let json = """
+        {"choices":[{"message":{"role":"assistant","content":"  Temizlenmiş çıktı  "}}]}
+        """.data(using: .utf8)!
+        XCTAssertEqual(try LLMClient.parseCompletionResponse(json), "Temizlenmiş çıktı")
+    }
 }

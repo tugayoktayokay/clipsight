@@ -11,7 +11,10 @@ final class AppState: ObservableObject {
     @Published var blockedSecretsCount: Int = 0
     @Published var statusBanner: String?
     @Published var isRunningOCR: Bool = false {
-        didSet { onActivityChanged?(isRunningOCR) }
+        didSet { onActivityChanged?(isRunningOCR || isRunningAI) }
+    }
+    @Published var isRunningAI: Bool = false {
+        didSet { onActivityChanged?(isRunningOCR || isRunningAI) }
     }
     @Published var launchAtLogin: Bool = false
     @Published var launchAtLoginError: String?
@@ -185,6 +188,82 @@ final class AppState: ObservableObject {
         }
     }
 
+    /// Runs an LLM action (Summarize, Clean, Translate, Explain) on a clipboard item.
+    func runAIAction(_ action: ClipAIAction, on item: ClipItem) {
+        guard !isRunningAI else { return }
+        let lang = settings.language
+        guard settings.llmEnabled else {
+            let msg = L10n.t("Ayarlar'dan Yerel / Özel LLM'i açın", "Enable Local / Custom LLM in Settings", lang: lang)
+            showBanner(msg)
+            FloatingHUDController.shared.showToast(
+                icon: "sparkles",
+                title: L10n.t("LLM Kapalı", "LLM Disabled", lang: lang),
+                subtitle: msg,
+                isError: true,
+                duration: 2.6
+            )
+            return
+        }
+
+        let actionLabel: String
+        switch action {
+        case .summarize: actionLabel = L10n.t("Özetleniyor...", "Summarizing...", lang: lang)
+        case .clean: actionLabel = L10n.t("Düzeltiliyor...", "Cleaning text...", lang: lang)
+        case .translate: actionLabel = L10n.t("Çevriliyor...", "Translating...", lang: lang)
+        case .explain: actionLabel = L10n.t("Açıklanıyor...", "Explaining...", lang: lang)
+        }
+
+        isRunningAI = true
+        FloatingHUDController.shared.showLoading(
+            title: "AI · \(actionLabel)",
+            subtitle: settings.llmModel
+        )
+
+        let currentSettings = settings
+        let inputText = item.text
+        Task { [weak self] in
+            do {
+                let output = try await LLMClient.run(action: action, text: inputText, settings: currentSettings)
+                await MainActor.run {
+                    guard let self else { return }
+                    self.isRunningAI = false
+                    let pb = NSPasteboard.general
+                    pb.clearContents()
+                    pb.setString(output, forType: .string)
+                    self.lastChangeCount = pb.changeCount
+
+                    self.clipStore.add(text: output, origin: item.origin, sourceApp: "ClipSight AI")
+                    self.items = self.clipStore.items
+                    NSSound(named: "Glass")?.play()
+
+                    let doneTitle = L10n.t("AI Sonucu Kopyalandı", "AI Result Copied", lang: lang)
+                    let preview = output.replacingOccurrences(of: "\n", with: " ")
+                    self.showBanner(doneTitle)
+                    FloatingHUDController.shared.showToast(
+                        icon: "sparkles",
+                        title: doneTitle,
+                        subtitle: String(preview.prefix(90)),
+                        duration: 3.2
+                    )
+                }
+            } catch {
+                await MainActor.run {
+                    guard let self else { return }
+                    self.isRunningAI = false
+                    let errTitle = L10n.t("AI İsteği Başarısız", "AI Request Failed", lang: lang)
+                    self.showBanner(errTitle)
+                    FloatingHUDController.shared.showToast(
+                        icon: "exclamationmark.triangle.fill",
+                        title: errTitle,
+                        subtitle: error.localizedDescription,
+                        isError: true,
+                        duration: 3.2
+                    )
+                }
+            }
+        }
+    }
+
     private func handleOCRResult(_ text: String) {
         let lang = settings.language
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -195,12 +274,35 @@ final class AppState: ObservableObject {
             return
         }
 
+        if settings.llmEnabled && settings.autoCleanOCRWithLLM {
+            isRunningAI = true
+            FloatingHUDController.shared.showLoading(
+                title: L10n.t("AI ile OCR Düzeltiliyor...", "Cleaning OCR with AI...", lang: lang),
+                subtitle: settings.llmModel
+            )
+            let currentSettings = settings
+            Task { [weak self] in
+                let finalText = (try? await LLMClient.run(action: .clean, text: trimmed, settings: currentSettings)) ?? trimmed
+                await MainActor.run {
+                    guard let self else { return }
+                    self.isRunningAI = false
+                    self.commitOCRResult(finalText, sourceApp: "Vision OCR + AI")
+                }
+            }
+            return
+        }
+
+        commitOCRResult(trimmed, sourceApp: "Vision OCR")
+    }
+
+    private func commitOCRResult(_ trimmed: String, sourceApp: String) {
+        let lang = settings.language
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.setString(trimmed, forType: .string)
         lastChangeCount = pb.changeCount
 
-        clipStore.add(text: trimmed, origin: .ocr, sourceApp: "Vision OCR")
+        clipStore.add(text: trimmed, origin: .ocr, sourceApp: sourceApp)
         items = clipStore.items
         NSSound(named: "Pop")?.play()
         let title = L10n.t("OCR Kopyalandı (\(trimmed.count) karakter)", "OCR Copied (\(trimmed.count) chars)", lang: lang)
@@ -209,12 +311,10 @@ final class AppState: ObservableObject {
         FloatingHUDController.shared.showToast(
             icon: "checkmark.circle.fill",
             title: title,
-            subtitle: String(preview.prefix(54)),
-            isError: false,
+            subtitle: String(preview.prefix(80)),
             duration: 2.6
         )
     }
-
     func setLaunchAtLogin(_ enabled: Bool) {
         launchAtLoginError = nil
         if #available(macOS 13.0, *) {

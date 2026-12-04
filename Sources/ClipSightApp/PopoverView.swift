@@ -224,6 +224,37 @@ struct PopoverView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 VStack(spacing: 6) {
+                    Menu {
+                        Button {
+                            state.runAIAction(.summarize, on: item)
+                        } label: {
+                            Label(L10n.t("Özetle", "Summarize", lang: lang), systemImage: "text.alignleft")
+                        }
+                        Button {
+                            state.runAIAction(.clean, on: item)
+                        } label: {
+                            Label(L10n.t("Düzelt / Toparla", "Clean & Fix", lang: lang), systemImage: "wand.and.stars")
+                        }
+                        Button {
+                            state.runAIAction(.translate, on: item)
+                        } label: {
+                            Label(L10n.t("Çevir (TR ↔ EN)", "Translate (TR ↔ EN)", lang: lang), systemImage: "character.book.closed")
+                        }
+                        Button {
+                            state.runAIAction(.explain, on: item)
+                        } label: {
+                            Label(L10n.t("Açıkla", "Explain", lang: lang), systemImage: "questionmark.bubble")
+                        }
+                    } label: {
+                        Image(systemName: "sparkles")
+                            .font(.system(size: 10))
+                            .foregroundColor(state.settings.llmEnabled ? .purple : .secondary)
+                    }
+                    .menuStyle(.borderlessButton)
+                    .menuIndicator(.hidden)
+                    .fixedSize()
+                    .help(L10n.t("AI Aksiyonları (LLM)", "AI Actions (LLM)", lang: lang))
+
                     Button {
                         state.togglePin(item)
                     } label: {
@@ -322,6 +353,47 @@ struct PopoverView: View {
                     .labelsHidden()
                     .pickerStyle(.segmented)
                     .frame(width: 140)
+                }
+
+                Divider().opacity(0.4)
+
+                VStack(alignment: .leading, spacing: 8) {
+                    Toggle(L10n.t("Yerel / Özel LLM (AI Aksiyonları)", "Local / Custom LLM (AI Actions)", lang: lang), isOn: Binding(
+                        get: { state.settings.llmEnabled },
+                        set: { v in state.updateSettings { $0.llmEnabled = v } }
+                    ))
+                    .font(.system(size: 12, weight: .medium))
+
+                    if state.settings.llmEnabled {
+                        TextField("http://localhost:11434/v1/chat/completions", text: Binding(
+                            get: { state.settings.llmEndpoint },
+                            set: { v in state.updateSettings { $0.llmEndpoint = v } }
+                        ))
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 11, design: .monospaced))
+
+                        HStack(spacing: 8) {
+                            TextField("qwen2.5:7b", text: Binding(
+                                get: { state.settings.llmModel },
+                                set: { v in state.updateSettings { $0.llmModel = v } }
+                            ))
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 11, design: .monospaced))
+
+                            SecureField(L10n.t("API Key (opsiyonel)", "API Key (optional)", lang: lang), text: Binding(
+                                get: { state.settings.llmAPIKey },
+                                set: { v in state.updateSettings { $0.llmAPIKey = v } }
+                            ))
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 11))
+                        }
+
+                        Toggle(L10n.t("OCR çıktısını AI ile otomatik düzelt", "Auto-clean OCR output with AI", lang: lang), isOn: Binding(
+                            get: { state.settings.autoCleanOCRWithLLM },
+                            set: { v in state.updateSettings { $0.autoCleanOCRWithLLM = v } }
+                        ))
+                        .font(.system(size: 11))
+                    }
                 }
 
                 Divider().opacity(0.4)
