@@ -54,7 +54,9 @@ struct PopoverView: View {
             VStack(alignment: .leading, spacing: 1) {
                 Text(L10n.t("⌥⇧O Ekran OCR İzni Gerekli", "⌥⇧O Needs Screen Recording", lang: lang))
                     .font(.system(size: 10.5, weight: .semibold))
-                Text(L10n.t("Ekrandan metin yakalamak için izin verin.", "Grant permission for Screen OCR.", lang: lang))
+                Text(state.permissionRequestedThisSession
+                     ? L10n.t("İzni açtıktan sonra Yeniden Başlat'a tıklayın.", "Restart app after toggling permission.", lang: lang)
+                     : L10n.t("İzin verdikten sonra yeniden başlatın.", "Grant permission then restart.", lang: lang))
                     .font(.system(size: 9.5))
                     .foregroundColor(.secondary)
             }
@@ -64,6 +66,16 @@ struct PopoverView: View {
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.mini)
+
+            Button {
+                state.relaunchApp()
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 10, weight: .semibold))
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.mini)
+            .help(L10n.t("İzni aktifleştirmek için ClipSight'ı yeniden başlat", "Restart ClipSight to apply permission", lang: lang))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 7)
@@ -389,11 +401,19 @@ struct PopoverView: View {
                             .font(.system(size: 11.5))
                         Spacer()
                         if !state.screenRecordingGranted {
-                            Button(L10n.t("Tetikle", "Request", lang: lang)) {
-                                state.requestScreenRecordingPermission()
+                            HStack(spacing: 4) {
+                                Button(L10n.t("Tetikle", "Request", lang: lang)) {
+                                    state.requestScreenRecordingPermission()
+                                }
+                                .buttonStyle(.bordered)
+                                .controlSize(.mini)
+
+                                Button(L10n.t("Yeniden Başlat", "Restart", lang: lang)) {
+                                    state.relaunchApp()
+                                }
+                                .buttonStyle(.borderedProminent)
+                                .controlSize(.mini)
                             }
-                            .buttonStyle(.bordered)
-                            .controlSize(.mini)
                         } else {
                             Text(L10n.t("Aktif", "Granted", lang: lang))
                                 .font(.system(size: 10.5, weight: .semibold))

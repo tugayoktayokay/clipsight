@@ -17,6 +17,7 @@ final class AppState: ObservableObject {
     @Published var launchAtLogin: Bool = false
     @Published var launchAtLoginError: String?
     @Published var screenRecordingGranted: Bool = false
+    @Published var permissionRequestedThisSession: Bool = false
     @Published var isInApplicationsFolder: Bool = false
 
     var onClosePopover: (() -> Void)?
@@ -51,12 +52,26 @@ final class AppState: ObservableObject {
     }
 
     func requestScreenRecordingPermission() {
+        permissionRequestedThisSession = true
         _ = CGRequestScreenCaptureAccess()
         if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
             NSWorkspace.shared.open(url)
         }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
             self?.refreshSystemStatus()
+        }
+    }
+
+    /// Safely relaunches the app bundle without shell invocation so macOS TCC
+    /// picks up newly granted Screen Recording permission (cached per process).
+    func relaunchApp() {
+        let bundleURL = Bundle.main.bundleURL
+        let config = NSWorkspace.OpenConfiguration()
+        config.createsNewApplicationInstance = true
+        NSWorkspace.shared.openApplication(at: bundleURL, configuration: config) { _, _ in
+            DispatchQueue.main.async {
+                NSApp.terminate(nil)
+            }
         }
     }
 
@@ -109,24 +124,21 @@ final class AppState: ObservableObject {
         let lang = settings.language
         refreshSystemStatus()
 
-        if !screenRecordingGranted {
-            FloatingHUDController.shared.showToast(
-                icon: "exclamationmark.shield.fill",
-                title: L10n.t("Ekran Kaydı İzni Gerekli", "Screen Recording Permission Needed", lang: lang),
-                subtitle: L10n.t("Sistem Ayarları açılıyor...", "Opening System Settings...", lang: lang),
-                isError: true,
-                duration: 3.0
-            )
-            requestScreenRecordingPermission()
-            return
-        }
-
         isRunningOCR = true
         onClosePopover?()
         NSSound(named: "Tink")?.play()
 
-        let tmpURL = FileManager.default.temporaryDirectory
-            .appendingPathComponent("clipsight_ocr_\(UUID().uuidString).png")
+        // Use a user-only (0700) private temp directory so captured screenshots
+        // cannot be read by other local users/processes before cleanup.
+        let privateTmpDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("clipsight-ocr", isDirectory: true)
+        try? FileManager.default.createDirectory(
+            at: privateTmpDir,
+            withIntermediateDirectories: true,
+            attributes: [.posixPermissions: 0o700]
+        )
+        let tmpURL = privateTmpDir
+            .appendingPathComponent("ocr_\(UUID().uuidString).png")
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let proc = Process()
@@ -149,6 +161,21 @@ final class AppState: ObservableObject {
 
             defer { try? FileManager.default.removeItem(at: tmpURL) }
 
+            if proc.terminationStatus != 0 {
+                DispatchQueue.main.async {
+                    self?.isRunningOCR = false
+                    FloatingHUDController.shared.showToast(
+                        icon: "exclamationmark.shield.fill",
+                        title: L10n.t("Ekran Kaydı İzni Gerekli", "Screen Recording Permission Needed", lang: lang),
+                        subtitle: L10n.t("İzin verdikten sonra ClipSight'ı yeniden başlatın", "Grant permission then restart ClipSight", lang: lang),
+                        isError: true,
+                        duration: 3.5
+                    )
+                    self?.requestScreenRecordingPermission()
+                }
+                return
+            }
+
             guard FileManager.default.fileExists(atPath: tmpURL.path) else {
                 DispatchQueue.main.async {
                     self?.isRunningOCR = false
@@ -157,6 +184,7 @@ final class AppState: ObservableObject {
             }
 
             DispatchQueue.main.async {
+                self?.screenRecordingGranted = true
                 FloatingHUDController.shared.showLoading(
                     title: L10n.t("OCR Taranıyor...", "Running Apple Vision OCR...", lang: lang),
                     subtitle: L10n.t("Çevrimdışı TR / EN metin tanıma", "Offline TR / EN text recognition", lang: lang)
