@@ -17,6 +17,7 @@ final class AppState: ObservableObject {
     @Published var launchAtLogin: Bool = false
     @Published var launchAtLoginError: String?
     @Published var screenRecordingGranted: Bool = false
+    @Published var screenCaptureNeedsPermission: Bool = false
     @Published var permissionRequestedThisSession: Bool = false
     @Published var isInApplicationsFolder: Bool = false
 
@@ -164,6 +165,7 @@ final class AppState: ObservableObject {
             if proc.terminationStatus != 0 {
                 DispatchQueue.main.async {
                     self?.isRunningOCR = false
+                    self?.screenCaptureNeedsPermission = true
                     FloatingHUDController.shared.showToast(
                         icon: "exclamationmark.shield.fill",
                         title: L10n.t("Ekran Kaydı İzni Gerekli", "Screen Recording Permission Needed", lang: lang),
@@ -185,6 +187,7 @@ final class AppState: ObservableObject {
 
             DispatchQueue.main.async {
                 self?.screenRecordingGranted = true
+                self?.screenCaptureNeedsPermission = false
                 FloatingHUDController.shared.showLoading(
                     title: L10n.t("OCR Taranıyor...", "Running Apple Vision OCR...", lang: lang),
                     subtitle: L10n.t("Çevrimdışı TR / EN metin tanıma", "Offline TR / EN text recognition", lang: lang)

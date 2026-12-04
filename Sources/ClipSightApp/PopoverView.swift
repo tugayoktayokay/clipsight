@@ -14,7 +14,7 @@ struct PopoverView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if !state.screenRecordingGranted {
+            if state.screenCaptureNeedsPermission {
                 permissionBanner
             }
             Divider().opacity(0.4)
