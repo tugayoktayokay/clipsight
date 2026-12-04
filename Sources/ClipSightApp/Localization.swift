@@ -2,7 +2,7 @@ import Foundation
 import ClipSightCore
 
 public enum L10n {
-    public static let appVersion = "1.0.0"
+    public static let appVersion = "1.1.0"
     public static let repoURL = URL(string: "https://github.com/tugayoktayokay/clipsight")!
 
     public static func isTurkish(_ lang: AppLanguage) -> Bool {
