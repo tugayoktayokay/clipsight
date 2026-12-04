@@ -1,0 +1,37 @@
+import XCTest
+@testable import ClipSightCore
+
+final class ClipSightCoreTests: XCTestCase {
+    func testSecretDetectorCatchesKeysJWTAndIBAN() {
+        XCTAssertEqual(SecretDetector.detect(in: "export KEY=sk-proj-1234567890abcdefghij12345")?.kind, .apiKey)
+        XCTAssertEqual(SecretDetector.detect(in: "token: ghp_abcdefghijklmnopqrstuvwxyz123456")?.kind, .apiKey)
+        XCTAssertEqual(SecretDetector.detect(in: "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dozjgNryP4J3jVmNHl0w5N_XgL0n3I9PlFUP0THsR8U")?.kind, .jwt)
+        XCTAssertEqual(SecretDetector.detect(in: "IBAN: TR33 0006 1005 1978 6457 8413 26")?.kind, .iban)
+        XCTAssertNil(SecretDetector.detect(in: "Merhaba, bugün toplantı saat 14:00'te."))
+    }
+
+    func testSecretRedactionMasksSecrets() {
+        let input = "Authorization: Bearer abcdefghijklmnopqrstuvwxyz123456"
+        let redacted = SecretDetector.redact(input)
+        XCTAssertFalse(redacted.contains("abcdefghijklmnopqrstuvwxyz"))
+        XCTAssertTrue(redacted.contains("••••••••"))
+    }
+
+    func testClipboardStoreDeduplicatesPinsAndTrims() {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("clipsight_test_\(UUID().uuidString).json")
+        defer { try? FileManager.default.removeItem(at: tmp) }
+
+        let store = ClipboardStore(fileURL: tmp, maxItems: 10)
+        let first = store.add(text: "hello world")!
+        store.togglePin(id: first.id)
+        store.add(text: "second item")
+        store.add(text: "hello world") // dedup should keep pin
+
+        XCTAssertEqual(store.items.count, 2)
+        XCTAssertTrue(store.items.first(where: { $0.text == "hello world" })!.isPinned)
+
+        store.clearUnpinned()
+        XCTAssertEqual(store.items.count, 1)
+        XCTAssertEqual(store.items.first?.text, "hello world")
+    }
+}
