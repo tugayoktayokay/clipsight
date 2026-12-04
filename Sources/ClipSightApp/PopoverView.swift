@@ -224,36 +224,38 @@ struct PopoverView: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
 
                 VStack(spacing: 6) {
-                    Menu {
-                        Button {
-                            state.runAIAction(.summarize, on: item)
+                    if state.settings.llmEnabled {
+                        Menu {
+                            Button {
+                                state.runAIAction(.summarize, on: item)
+                            } label: {
+                                Label(L10n.t("Özetle", "Summarize", lang: lang), systemImage: "text.alignleft")
+                            }
+                            Button {
+                                state.runAIAction(.clean, on: item)
+                            } label: {
+                                Label(L10n.t("Düzelt / Toparla", "Clean & Fix", lang: lang), systemImage: "wand.and.stars")
+                            }
+                            Button {
+                                state.runAIAction(.translate, on: item)
+                            } label: {
+                                Label(L10n.t("Çevir (TR ↔ EN)", "Translate (TR ↔ EN)", lang: lang), systemImage: "character.book.closed")
+                            }
+                            Button {
+                                state.runAIAction(.explain, on: item)
+                            } label: {
+                                Label(L10n.t("Açıkla", "Explain", lang: lang), systemImage: "questionmark.bubble")
+                            }
                         } label: {
-                            Label(L10n.t("Özetle", "Summarize", lang: lang), systemImage: "text.alignleft")
+                            Image(systemName: "sparkles")
+                                .font(.system(size: 10))
+                                .foregroundColor(.purple)
                         }
-                        Button {
-                            state.runAIAction(.clean, on: item)
-                        } label: {
-                            Label(L10n.t("Düzelt / Toparla", "Clean & Fix", lang: lang), systemImage: "wand.and.stars")
-                        }
-                        Button {
-                            state.runAIAction(.translate, on: item)
-                        } label: {
-                            Label(L10n.t("Çevir (TR ↔ EN)", "Translate (TR ↔ EN)", lang: lang), systemImage: "character.book.closed")
-                        }
-                        Button {
-                            state.runAIAction(.explain, on: item)
-                        } label: {
-                            Label(L10n.t("Açıkla", "Explain", lang: lang), systemImage: "questionmark.bubble")
-                        }
-                    } label: {
-                        Image(systemName: "sparkles")
-                            .font(.system(size: 10))
-                            .foregroundColor(state.settings.llmEnabled ? .purple : .secondary)
+                        .menuStyle(.borderlessButton)
+                        .menuIndicator(.hidden)
+                        .fixedSize()
+                        .help(L10n.t("AI Aksiyonları (LLM)", "AI Actions (LLM)", lang: lang))
                     }
-                    .menuStyle(.borderlessButton)
-                    .menuIndicator(.hidden)
-                    .fixedSize()
-                    .help(L10n.t("AI Aksiyonları (LLM)", "AI Actions (LLM)", lang: lang))
 
                     Button {
                         state.togglePin(item)
