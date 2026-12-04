@@ -295,7 +295,8 @@ final class AppState: ObservableObject {
         guard currentCount != lastChangeCount else { return }
         lastChangeCount = currentCount
 
-        if let types = pb.types, !Self.concealedTypes.isDisjoint(with: types) {
+        if settings.secretPolicy != .off,
+           let types = pb.types, !Self.concealedTypes.isDisjoint(with: types) {
             blockedSecretsCount += 1
             return
         }
@@ -306,9 +307,11 @@ final class AppState: ObservableObject {
 
         let activeApp = NSWorkspace.shared.frontmostApplication?.localizedName
 
-        if SecretDetector.detect(in: trimmed) != nil {
+        if settings.secretPolicy != .off, SecretDetector.detect(in: trimmed) != nil {
             blockedSecretsCount += 1
             switch settings.secretPolicy {
+            case .off:
+                break
             case .skip:
                 FloatingHUDController.shared.showToast(
                     icon: "lock.shield.fill",

@@ -334,14 +334,15 @@ struct PopoverView: View {
                 }
 
                 VStack(alignment: .leading, spacing: 5) {
-                    Text(L10n.t("Hassas Veri Koruması (API Key / JWT / IBAN)", "Secret Protection (API Keys / JWT / IBAN)", lang: lang))
+                    Text(L10n.t("Hassas Veri Filtresi (İsteğe Bağlı)", "Secret Filter (Optional)", lang: lang))
                         .font(.system(size: 12, weight: .medium))
                     Picker("", selection: Binding(
                         get: { state.settings.secretPolicy },
                         set: { v in state.updateSettings { $0.secretPolicy = v } }
                     )) {
-                        Text(L10n.t("Hiç Kaydetme (Önerilen)", "Skip Completely (Recommended)", lang: lang)).tag(SecretPolicy.skip)
+                        Text(L10n.t("Kapalı — Her Şeyi Kaydet", "Off — Save Everything", lang: lang)).tag(SecretPolicy.off)
                         Text(L10n.t("Maskeleyerek Kaydet", "Redact & Save", lang: lang)).tag(SecretPolicy.redact)
+                        Text(L10n.t("Hiç Kaydetme", "Skip Completely", lang: lang)).tag(SecretPolicy.skip)
                     }
                     .labelsHidden()
                     .pickerStyle(.radioGroup)

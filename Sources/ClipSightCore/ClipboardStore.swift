@@ -53,7 +53,11 @@ public final class ClipboardStore {
         } else {
             let support = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first!
             let dir = support.appendingPathComponent("ClipSight", isDirectory: true)
-            try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+            try? FileManager.default.createDirectory(
+                at: dir,
+                withIntermediateDirectories: true,
+                attributes: [.posixPermissions: 0o700]
+            )
             self.fileURL = dir.appendingPathComponent("history.json")
         }
         load()
@@ -130,6 +134,7 @@ public final class ClipboardStore {
     private func save() {
         if let data = try? JSONEncoder().encode(items) {
             try? data.write(to: fileURL, options: .atomic)
+            try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: fileURL.path)
         }
     }
 }

@@ -7,8 +7,9 @@ public enum AppLanguage: String, CaseIterable, Codable, Sendable {
 }
 
 public enum SecretPolicy: String, CaseIterable, Codable, Sendable {
-    case skip
+    case off
     case redact
+    case skip
 }
 
 public struct ClipSightSettings: Codable, Equatable, Sendable {
@@ -18,7 +19,7 @@ public struct ClipSightSettings: Codable, Equatable, Sendable {
 
     public init(
         language: AppLanguage = .system,
-        secretPolicy: SecretPolicy = .skip,
+        secretPolicy: SecretPolicy = .off,
         maxHistory: Int = 150
     ) {
         self.language = language
@@ -29,7 +30,7 @@ public struct ClipSightSettings: Codable, Equatable, Sendable {
 
 public final class SettingsStore {
     private let defaults: UserDefaults
-    private let key = "dev.tugayoktayokay.clipsight.settings.v1"
+    private let key = "dev.tugayoktayokay.clipsight.settings.v2"
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
