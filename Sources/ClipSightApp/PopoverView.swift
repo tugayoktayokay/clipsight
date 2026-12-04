@@ -14,9 +14,6 @@ struct PopoverView: View {
     var body: some View {
         VStack(spacing: 0) {
             header
-            if state.screenCaptureNeedsPermission {
-                permissionBanner
-            }
             Divider().opacity(0.4)
 
             if let banner = state.statusBanner {
@@ -43,43 +40,6 @@ struct PopoverView: View {
         }
         .frame(width: 370, height: 510)
         .background(Color(NSColor.windowBackgroundColor))
-    }
-
-    // MARK: - Screen Recording Permission Banner
-    private var permissionBanner: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "rectangle.dashed.badge.record")
-                .font(.system(size: 11))
-                .foregroundColor(.orange)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(L10n.t("⌥⇧O Ekran OCR İzni Gerekli", "⌥⇧O Needs Screen Recording", lang: lang))
-                    .font(.system(size: 10.5, weight: .semibold))
-                Text(state.permissionRequestedThisSession
-                     ? L10n.t("İzni açtıktan sonra Yeniden Başlat'a tıklayın.", "Restart app after toggling permission.", lang: lang)
-                     : L10n.t("İzin verdikten sonra yeniden başlatın.", "Grant permission then restart.", lang: lang))
-                    .font(.system(size: 9.5))
-                    .foregroundColor(.secondary)
-            }
-            Spacer()
-            Button(L10n.t("İzin Ver", "Grant", lang: lang)) {
-                state.requestScreenRecordingPermission()
-            }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.mini)
-
-            Button {
-                state.relaunchApp()
-            } label: {
-                Image(systemName: "arrow.clockwise")
-                    .font(.system(size: 10, weight: .semibold))
-            }
-            .buttonStyle(.bordered)
-            .controlSize(.mini)
-            .help(L10n.t("İzni aktifleştirmek için ClipSight'ı yeniden başlat", "Restart ClipSight to apply permission", lang: lang))
-        }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
-        .background(Color.orange.opacity(0.11))
     }
 
     // MARK: - Header
@@ -392,34 +352,6 @@ struct PopoverView: View {
                             .padding(.vertical, 2)
                             .background(Color.accentColor.opacity(0.15))
                             .clipShape(RoundedRectangle(cornerRadius: 4))
-                    }
-
-                    HStack {
-                        Image(systemName: state.screenRecordingGranted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                            .foregroundColor(state.screenRecordingGranted ? .green : .orange)
-                            .font(.system(size: 11))
-                        Text(L10n.t("Ekran Kaydı İzni (OCR)", "Screen Recording (OCR)", lang: lang))
-                            .font(.system(size: 11.5))
-                        Spacer()
-                        if !state.screenRecordingGranted {
-                            HStack(spacing: 4) {
-                                Button(L10n.t("Tetikle", "Request", lang: lang)) {
-                                    state.requestScreenRecordingPermission()
-                                }
-                                .buttonStyle(.bordered)
-                                .controlSize(.mini)
-
-                                Button(L10n.t("Yeniden Başlat", "Restart", lang: lang)) {
-                                    state.relaunchApp()
-                                }
-                                .buttonStyle(.borderedProminent)
-                                .controlSize(.mini)
-                            }
-                        } else {
-                            Text(L10n.t("Aktif", "Granted", lang: lang))
-                                .font(.system(size: 10.5, weight: .semibold))
-                                .foregroundColor(.green)
-                        }
                     }
 
                     HStack {

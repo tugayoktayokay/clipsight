@@ -1,7 +1,6 @@
 import Foundation
 import SwiftUI
 import AppKit
-import CoreGraphics
 import ServiceManagement
 import ClipSightCore
 
@@ -16,9 +15,6 @@ final class AppState: ObservableObject {
     }
     @Published var launchAtLogin: Bool = false
     @Published var launchAtLoginError: String?
-    @Published var screenRecordingGranted: Bool = false
-    @Published var screenCaptureNeedsPermission: Bool = false
-    @Published var permissionRequestedThisSession: Bool = false
     @Published var isInApplicationsFolder: Bool = false
 
     var onClosePopover: (() -> Void)?
@@ -47,33 +43,8 @@ final class AppState: ObservableObject {
     }
 
     func refreshSystemStatus() {
-        screenRecordingGranted = CGPreflightScreenCaptureAccess()
         isInApplicationsFolder = Bundle.main.bundlePath.hasPrefix("/Applications/")
         launchAtLogin = Self.readLaunchAtLogin()
-    }
-
-    func requestScreenRecordingPermission() {
-        permissionRequestedThisSession = true
-        _ = CGRequestScreenCaptureAccess()
-        if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") {
-            NSWorkspace.shared.open(url)
-        }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { [weak self] in
-            self?.refreshSystemStatus()
-        }
-    }
-
-    /// Safely relaunches the app bundle without shell invocation so macOS TCC
-    /// picks up newly granted Screen Recording permission (cached per process).
-    func relaunchApp() {
-        let bundleURL = Bundle.main.bundleURL
-        let config = NSWorkspace.OpenConfiguration()
-        config.createsNewApplicationInstance = true
-        NSWorkspace.shared.openApplication(at: bundleURL, configuration: config) { _, _ in
-            DispatchQueue.main.async {
-                NSApp.terminate(nil)
-            }
-        }
     }
 
     func updateSettings(_ transform: (inout ClipSightSettings) -> Void) {
@@ -162,23 +133,8 @@ final class AppState: ObservableObject {
 
             defer { try? FileManager.default.removeItem(at: tmpURL) }
 
-            if proc.terminationStatus != 0 {
-                DispatchQueue.main.async {
-                    self?.isRunningOCR = false
-                    self?.screenCaptureNeedsPermission = true
-                    FloatingHUDController.shared.showToast(
-                        icon: "exclamationmark.shield.fill",
-                        title: L10n.t("Ekran Kaydı İzni Gerekli", "Screen Recording Permission Needed", lang: lang),
-                        subtitle: L10n.t("İzin verdikten sonra ClipSight'ı yeniden başlatın", "Grant permission then restart ClipSight", lang: lang),
-                        isError: true,
-                        duration: 3.5
-                    )
-                    self?.requestScreenRecordingPermission()
-                }
-                return
-            }
-
-            guard FileManager.default.fileExists(atPath: tmpURL.path) else {
+            guard proc.terminationStatus == 0,
+                  FileManager.default.fileExists(atPath: tmpURL.path) else {
                 DispatchQueue.main.async {
                     self?.isRunningOCR = false
                 }
@@ -186,8 +142,6 @@ final class AppState: ObservableObject {
             }
 
             DispatchQueue.main.async {
-                self?.screenRecordingGranted = true
-                self?.screenCaptureNeedsPermission = false
                 FloatingHUDController.shared.showLoading(
                     title: L10n.t("OCR Taranıyor...", "Running Apple Vision OCR...", lang: lang),
                     subtitle: L10n.t("Çevrimdışı TR / EN metin tanıma", "Offline TR / EN text recognition", lang: lang)
