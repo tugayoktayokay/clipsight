@@ -6,15 +6,18 @@ struct PopoverView: View {
     @ObservedObject var state: AppState
     @State private var query = ""
     @State private var filter: ClipFilter = .all
-    @State private var showSettings = false
-    @State private var showAbout = false
+    @State private var selectedTab: Tab = .history
+
+    enum Tab: Hashable {
+        case history, settings, about
+    }
 
     private var lang: AppLanguage { state.settings.language }
 
     var body: some View {
         VStack(spacing: 0) {
             header
-            Divider().opacity(0.4)
+            Divider()
 
             if let banner = state.statusBanner {
                 HStack(spacing: 6) {
@@ -30,16 +33,19 @@ struct PopoverView: View {
                 .background(Color.green.opacity(0.12))
             }
 
-            if showAbout {
-                aboutView
-            } else if showSettings {
-                settingsView
-            } else {
-                mainHistoryView
+            Group {
+                switch selectedTab {
+                case .history: mainHistoryView
+                case .settings: settingsView
+                case .about: aboutView
+                }
             }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Divider()
+            footer
         }
-        .frame(width: 370, height: 510)
-        .background(Color(NSColor.windowBackgroundColor))
+        .frame(width: 390, height: 510)
     }
 
     // MARK: - Header
@@ -69,54 +75,33 @@ struct PopoverView: View {
 
             Spacer()
 
-            Button {
-                state.runScreenCaptureOCR()
-            } label: {
-                HStack(spacing: 4) {
-                    Image(systemName: "text.viewfinder")
-                    Text("OCR")
-                }
-                .font(.system(size: 11, weight: .semibold))
-                .padding(.horizontal, 8)
-                .padding(.vertical, 4)
-                .background(Color.accentColor.opacity(0.16))
-                .foregroundColor(.accentColor)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+            Picker("", selection: $selectedTab) {
+                Text(L10n.t("Geçmiş", "History", lang: lang)).tag(Tab.history)
+                Text(L10n.t("Ayarlar", "Settings", lang: lang)).tag(Tab.settings)
+                Text(L10n.t("Hakkında", "About", lang: lang)).tag(Tab.about)
             }
-            .buttonStyle(.plain)
-            .help(L10n.t("Ekrandan alan seçip metin oku (Offline Apple Vision)", "Capture screen region & extract text (Offline Vision OCR)", lang: lang))
-
-            Button {
-                showAbout = false
-                showSettings.toggle()
-            } label: {
-                Image(systemName: showSettings ? "xmark.circle.fill" : "slider.horizontal.3")
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondary)
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                showSettings = false
-                showAbout.toggle()
-            } label: {
-                Image(systemName: showAbout ? "xmark.circle.fill" : "info.circle")
-                    .font(.system(size: 12))
-                    .foregroundColor(.secondary)
-            }
-            .buttonStyle(.plain)
-
-            Button {
-                NSApplication.shared.terminate(nil)
-            } label: {
-                Image(systemName: "power")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundColor(.secondary)
-            }
-            .buttonStyle(.plain)
+            .pickerStyle(.segmented)
+            .frame(width: 215)
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.vertical, 9)
+    }
+
+    private var footer: some View {
+        HStack {
+            Text("v\(L10n.appVersion)")
+                .font(.system(size: 10, design: .monospaced))
+                .foregroundColor(.secondary)
+            Spacer()
+            Button(L10n.t("Çıkış", "Quit", lang: lang)) {
+                NSApplication.shared.terminate(nil)
+            }
+            .buttonStyle(.plain)
+            .font(.system(size: 11))
+            .foregroundColor(.secondary)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 7)
     }
 
     // MARK: - Main History View
@@ -133,6 +118,22 @@ struct PopoverView: View {
                     }
                     .buttonStyle(.plain)
                 }
+                Button {
+                    state.runScreenCaptureOCR()
+                } label: {
+                    HStack(spacing: 4) {
+                        Image(systemName: "text.viewfinder")
+                        Text("OCR")
+                    }
+                    .font(.system(size: 11, weight: .semibold))
+                    .padding(.horizontal, 8)
+                    .padding(.vertical, 4)
+                    .background(Color.accentColor.opacity(0.16))
+                    .foregroundColor(.accentColor)
+                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                }
+                .buttonStyle(.plain)
+                .help(L10n.t("Ekrandan alan seçip metin oku (Offline Apple Vision)", "Capture screen region & extract text (Offline Vision OCR)", lang: lang))
             }
             .padding(.horizontal, 12)
             .padding(.top, 9)
