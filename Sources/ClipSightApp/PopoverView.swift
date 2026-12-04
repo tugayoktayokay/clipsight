@@ -46,17 +46,22 @@ struct PopoverView: View {
             Divider()
             footer
         }
-        .frame(width: 390, height: 510)
+        .frame(width: 410, height: 510)
+        .background(.thickMaterial)
+        .scrollIndicators(.hidden)
     }
 
     // MARK: - Header
     private var header: some View {
         HStack(spacing: 8) {
             Image(systemName: "doc.viewfinder")
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundColor(.accentColor)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 24, height: 24)
+                .background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
             Text("ClipSight")
                 .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(.primary)
 
             if state.blockedSecretsCount > 0 {
                 HStack(spacing: 3) {
@@ -65,12 +70,11 @@ struct PopoverView: View {
                         .foregroundColor(.green)
                     Text("\(state.blockedSecretsCount)")
                         .font(.system(size: 10, weight: .semibold))
-                        .foregroundColor(.secondary)
+                        .foregroundStyle(.primary.opacity(0.85))
                 }
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
-                .background(Color.green.opacity(0.12))
-                .clipShape(Capsule())
+                .background(Color.green.opacity(0.18), in: Capsule())
                 .help(L10n.t("Engellenen hassas veri sayısı", "Blocked sensitive secrets", lang: lang))
             }
 
@@ -84,25 +88,25 @@ struct PopoverView: View {
             .pickerStyle(.segmented)
             .frame(width: 215)
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
     }
 
     private var footer: some View {
         HStack {
             Text("v\(L10n.appVersion)")
-                .font(.system(size: 10, design: .monospaced))
-                .foregroundColor(.secondary)
+                .font(.system(size: 10.5, design: .monospaced))
+                .foregroundStyle(.primary.opacity(0.65))
             Spacer()
             Button(L10n.t("Çıkış", "Quit", lang: lang)) {
                 NSApplication.shared.terminate(nil)
             }
             .buttonStyle(.plain)
-            .font(.system(size: 11))
-            .foregroundColor(.secondary)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.primary.opacity(0.75))
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 7)
+        .padding(.horizontal, 14)
+        .padding(.vertical, 8)
     }
 
     // MARK: - Main History View
@@ -110,15 +114,30 @@ struct PopoverView: View {
         let filtered = state.filteredItems(query: query, filter: filter)
         return VStack(spacing: 8) {
             HStack(spacing: 6) {
-                TextField(L10n.t("Geçmişte ara...", "Search history...", lang: lang), text: $query)
-                    .textFieldStyle(.roundedBorder)
-                    .controlSize(.small)
-                if !query.isEmpty {
-                    Button { query = "" } label: {
-                        Image(systemName: "xmark.circle.fill").foregroundColor(.secondary)
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass")
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                    TextField(L10n.t("Geçmişte ara...", "Search history...", lang: lang), text: $query)
+                        .textFieldStyle(.plain)
+                        .font(.system(size: 12))
+                    if !query.isEmpty {
+                        Button { query = "" } label: {
+                            Image(systemName: "xmark.circle.fill")
+                                .font(.system(size: 11))
+                                .foregroundStyle(.secondary)
+                        }
+                        .buttonStyle(.plain)
                     }
-                    .buttonStyle(.plain)
                 }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 5)
+                .background(Color.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 7, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(Color.primary.opacity(0.14), lineWidth: 1)
+                )
+
                 Button {
                     state.runScreenCaptureOCR()
                 } label: {
@@ -127,11 +146,10 @@ struct PopoverView: View {
                         Text("OCR")
                     }
                     .font(.system(size: 11, weight: .semibold))
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 4)
-                    .background(Color.accentColor.opacity(0.16))
-                    .foregroundColor(.accentColor)
-                    .clipShape(RoundedRectangle(cornerRadius: 6))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 5)
+                    .background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: 7, style: .continuous))
                 }
                 .buttonStyle(.plain)
                 .help(L10n.t("Ekrandan alan seçip metin oku (Offline Apple Vision)", "Capture screen region & extract text (Offline Vision OCR)", lang: lang))
@@ -207,12 +225,16 @@ struct PopoverView: View {
             filter = target
         } label: {
             Text(title)
-                .font(.system(size: 11, weight: active ? .semibold : .regular))
+                .font(.system(size: 11.5, weight: active ? .semibold : .medium))
                 .frame(maxWidth: .infinity)
-                .padding(.vertical, 4)
-                .background(active ? Color.accentColor.opacity(0.16) : Color.primary.opacity(0.05))
-                .foregroundColor(active ? .accentColor : .secondary)
-                .clipShape(RoundedRectangle(cornerRadius: 6))
+                .padding(.vertical, 5)
+                .background(active ? AnyShapeStyle(Color.accentColor.gradient) : AnyShapeStyle(Color.primary.opacity(0.08)))
+                .foregroundStyle(active ? Color.white : Color.primary.opacity(0.88))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 7, style: .continuous)
+                        .strokeBorder(active ? Color.white.opacity(0.18) : Color.primary.opacity(0.12), lineWidth: 1)
+                )
+                .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
         }
         .buttonStyle(.plain)
     }
