@@ -36,8 +36,8 @@ final class AppState: ObservableObject {
     init() {
         let loaded = settingsStore.load()
         self.settings = loaded
-        self.clipStore = ClipboardStore()
-        self.items = clipStore.load()
+        self.clipStore = ClipboardStore(maxItems: loaded.maxHistory)
+        self.items = clipStore.items
         self.lastChangeCount = NSPasteboard.general.changeCount
         self.launchAtLogin = Self.readLaunchAtLogin()
         refreshSystemStatus()
@@ -62,30 +62,44 @@ final class AppState: ObservableObject {
 
     func updateSettings(_ transform: (inout ClipSightSettings) -> Void) {
         transform(&settings)
+        clipStore.maxItems = settings.maxHistory
         settingsStore.save(settings)
+    }
+
+    func filteredItems(query: String, filter: ClipFilter) -> [ClipItem] {
+        let base = clipStore.search(query)
+        switch filter {
+        case .all: return base
+        case .pinned: return base.filter { $0.isPinned }
+        case .ocr: return base.filter { $0.origin == .ocr }
+        case .code: return base.filter { $0.looksLikeCode }
+        }
     }
 
     func copyToClipboard(_ item: ClipItem) {
         let pb = NSPasteboard.general
         pb.clearContents()
         pb.setString(item.text, forType: .string)
-        // Updating lastChangeCount immediately is sufficient to ignore our own write
-        // without swallowing the user's next real copy.
+        // Updating lastChangeCount immediately ignores our own write
+        // without swallowing the user's next real external copy.
         lastChangeCount = pb.changeCount
         NSSound(named: "Tink")?.play()
         showBanner(L10n.t("Panoya kopyalandı", "Copied to clipboard", lang: settings.language))
     }
 
     func togglePin(_ item: ClipItem) {
-        items = clipStore.togglePin(id: item.id, items: items)
+        clipStore.togglePin(id: item.id)
+        items = clipStore.items
     }
 
     func delete(_ item: ClipItem) {
-        items = clipStore.delete(id: item.id, items: items)
+        clipStore.delete(id: item.id)
+        items = clipStore.items
     }
 
     func clearUnpinned() {
-        items = clipStore.clearUnpinned(items: items)
+        clipStore.clearUnpinned()
+        items = clipStore.items
         showBanner(L10n.t("Geçmiş temizlendi", "History cleared", lang: settings.language))
     }
 
@@ -135,9 +149,7 @@ final class AppState: ObservableObject {
 
             defer { try? FileManager.default.removeItem(at: tmpURL) }
 
-            guard FileManager.default.fileExists(atPath: tmpURL.path),
-                  let image = NSImage(contentsOf: tmpURL) else {
-                // User pressed Esc to cancel selection.
+            guard FileManager.default.fileExists(atPath: tmpURL.path) else {
                 DispatchQueue.main.async {
                     self?.isRunningOCR = false
                 }
@@ -151,7 +163,7 @@ final class AppState: ObservableObject {
                 )
             }
 
-            let recognized = (try? VisionOCREngine.recognizeText(in: image)) ?? ""
+            let recognized = (try? VisionOCREngine.recognizeText(fromImageURL: tmpURL)) ?? ""
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.isRunningOCR = false
@@ -165,7 +177,8 @@ final class AppState: ObservableObject {
         guard !isRunningOCR else { return }
         let lang = settings.language
         let pb = NSPasteboard.general
-        guard let image = NSImage(pasteboard: pb) else {
+        guard let image = NSImage(pasteboard: pb),
+              let cgImage = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else {
             let msg = L10n.t("Panoda görsel bulunamadı", "No image found in clipboard", lang: lang)
             showBanner(msg)
             FloatingHUDController.shared.showToast(icon: "photo", title: msg, isError: true)
@@ -178,7 +191,7 @@ final class AppState: ObservableObject {
             subtitle: L10n.t("Apple Vision OCR", "Apple Vision OCR", lang: lang)
         )
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
-            let recognized = (try? VisionOCREngine.recognizeText(in: image)) ?? ""
+            let recognized = (try? VisionOCREngine.recognizeText(from: cgImage)) ?? ""
             DispatchQueue.main.async {
                 guard let self else { return }
                 self.isRunningOCR = false
@@ -202,13 +215,8 @@ final class AppState: ObservableObject {
         pb.setString(trimmed, forType: .string)
         lastChangeCount = pb.changeCount
 
-        items = clipStore.record(
-            text: trimmed,
-            kind: .ocr,
-            sourceApp: "Vision OCR",
-            maxItems: settings.maxHistory,
-            items: items
-        )
+        clipStore.add(text: trimmed, origin: .ocr, sourceApp: "Vision OCR")
+        items = clipStore.items
         NSSound(named: "Pop")?.play()
         let title = L10n.t("OCR Kopyalandı (\(trimmed.count) karakter)", "OCR Copied (\(trimmed.count) chars)", lang: lang)
         let preview = trimmed.replacingOccurrences(of: "\n", with: " ")
@@ -270,7 +278,7 @@ final class AppState: ObservableObject {
 
         let activeApp = NSWorkspace.shared.frontmostApplication?.localizedName
 
-        if SecretDetector.detect(trimmed) != nil {
+        if SecretDetector.detect(in: trimmed) != nil {
             blockedSecretsCount += 1
             switch settings.secretPolicy {
             case .skip:
@@ -283,31 +291,14 @@ final class AppState: ObservableObject {
                 return
             case .redact:
                 let redacted = SecretDetector.redact(trimmed)
-                items = clipStore.record(
-                    text: redacted,
-                    kind: .text,
-                    sourceApp: activeApp,
-                    maxItems: settings.maxHistory,
-                    items: items
-                )
+                clipStore.add(text: redacted, origin: .clipboard, sourceApp: activeApp)
+                items = clipStore.items
                 return
             }
         }
 
-        let kind: ClipKind = Self.looksLikeCode(trimmed) ? .code : .text
-        items = clipStore.record(
-            text: trimmed,
-            kind: kind,
-            sourceApp: activeApp,
-            maxItems: settings.maxHistory,
-            items: items
-        )
-    }
-
-    private static func looksLikeCode(_ text: String) -> Bool {
-        let markers = ["func ", "const ", "import ", "class ", "struct ", "def ", "return ", "=>", "{", "SELECT "]
-        let hits = markers.filter { text.contains($0) }.count
-        return hits >= 2 || (text.contains("\n") && (text.contains("{") || text.contains("->")))
+        clipStore.add(text: trimmed, origin: .clipboard, sourceApp: activeApp)
+        items = clipStore.items
     }
 
     private func showBanner(_ message: String) {
