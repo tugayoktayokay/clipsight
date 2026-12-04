@@ -365,14 +365,27 @@ struct PopoverView: View {
                     .font(.system(size: 12, weight: .medium))
 
                     if state.settings.llmEnabled {
-                        TextField("http://localhost:11434/v1/chat/completions", text: Binding(
-                            get: { state.settings.llmEndpoint },
-                            set: { v in state.updateSettings { $0.llmEndpoint = v } }
-                        ))
-                        .textFieldStyle(.roundedBorder)
-                        .font(.system(size: 11, design: .monospaced))
+                        HStack(spacing: 6) {
+                            TextField("http://localhost:11434/v1/chat/completions", text: Binding(
+                                get: { state.settings.llmEndpoint },
+                                set: { v in state.updateSettings { $0.llmEndpoint = v } }
+                            ))
+                            .textFieldStyle(.roundedBorder)
+                            .font(.system(size: 11, design: .monospaced))
 
-                        HStack(spacing: 8) {
+                            Button {
+                                state.autoDiscoverLocalLLM()
+                            } label: {
+                                Image(systemName: "dot.radiowaves.left.and.right")
+                                    .font(.system(size: 10.5))
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(state.isLoadingModels)
+                            .help(L10n.t("Yerel LLM sunucularını tara (Ollama / LM Studio / MLX)", "Auto-discover local LLM servers", lang: lang))
+                        }
+
+                        HStack(spacing: 6) {
                             TextField("qwen2.5:7b", text: Binding(
                                 get: { state.settings.llmModel },
                                 set: { v in state.updateSettings { $0.llmModel = v } }
@@ -380,19 +393,57 @@ struct PopoverView: View {
                             .textFieldStyle(.roundedBorder)
                             .font(.system(size: 11, design: .monospaced))
 
-                            SecureField(L10n.t("API Key (opsiyonel)", "API Key (optional)", lang: lang), text: Binding(
-                                get: { state.settings.llmAPIKey },
-                                set: { v in state.updateSettings { $0.llmAPIKey = v } }
-                            ))
-                            .textFieldStyle(.roundedBorder)
+                            Button {
+                                state.fetchAvailableModels()
+                            } label: {
+                                if state.isLoadingModels {
+                                    ProgressView().controlSize(.mini)
+                                } else {
+                                    Image(systemName: "arrow.clockwise")
+                                        .font(.system(size: 10.5))
+                                }
+                            }
+                            .buttonStyle(.bordered)
+                            .controlSize(.small)
+                            .disabled(state.isLoadingModels)
+                            .help(L10n.t("Endpoint'teki alt modelleri çek", "Fetch models from endpoint", lang: lang))
+                        }
+
+                        if !state.availableModels.isEmpty {
+                            Picker(L10n.t("Bulunan Modeller", "Detected Models", lang: lang), selection: Binding(
+                                get: { state.settings.llmModel },
+                                set: { v in state.updateSettings { $0.llmModel = v } }
+                            )) {
+                                ForEach(state.availableModels, id: \.self) { m in
+                                    Text(m).tag(m)
+                                }
+                            }
                             .font(.system(size: 11))
                         }
+
+                        if let status = state.modelFetchStatus {
+                            Text(status)
+                                .font(.system(size: 10))
+                                .foregroundColor(.secondary)
+                        }
+
+                        SecureField(L10n.t("API Key (opsiyonel · Keychain)", "API Key (optional · Keychain)", lang: lang), text: Binding(
+                            get: { state.settings.llmAPIKey },
+                            set: { v in state.updateSettings { $0.llmAPIKey = v } }
+                        ))
+                        .textFieldStyle(.roundedBorder)
+                        .font(.system(size: 11))
 
                         Toggle(L10n.t("OCR çıktısını AI ile otomatik düzelt", "Auto-clean OCR output with AI", lang: lang), isOn: Binding(
                             get: { state.settings.autoCleanOCRWithLLM },
                             set: { v in state.updateSettings { $0.autoCleanOCRWithLLM = v } }
                         ))
                         .font(.system(size: 11))
+                    }
+                }
+                .onAppear {
+                    if state.settings.llmEnabled && state.availableModels.isEmpty {
+                        state.fetchAvailableModels()
                     }
                 }
 

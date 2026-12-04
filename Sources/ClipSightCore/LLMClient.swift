@@ -87,6 +87,101 @@ public enum LLMClient {
         return url
     }
 
+    /// Derives the OpenAI-compatible `/models` URL from any base or `/chat/completions` endpoint.
+    public static func modelsEndpoint(from raw: String) -> URL? {
+        guard let chatURL = normalizeEndpoint(raw) else { return nil }
+        let str = chatURL.absoluteString
+        let target: String
+        if str.hasSuffix("/chat/completions") {
+            target = String(str.dropLast("/chat/completions".count)) + "/models"
+        } else {
+            target = str + "/models"
+        }
+        return URL(string: target)
+    }
+
+    /// Derives Ollama's `/api/tags` URL for the same host/port.
+    public static func ollamaTagsEndpoint(from raw: String) -> URL? {
+        guard let chatURL = normalizeEndpoint(raw),
+              var comps = URLComponents(url: chatURL, resolvingAgainstBaseURL: false) else {
+            return nil
+        }
+        comps.path = "/api/tags"
+        comps.query = nil
+        return comps.url
+    }
+
+    /// Parses both OpenAI (`data[].id`) and Ollama (`models[].name`) model list payloads.
+    public static func parseModelsResponse(_ data: Data) -> [String] {
+        guard let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+            return []
+        }
+        var found: [String] = []
+        if let arr = json["data"] as? [[String: Any]] {
+            for item in arr {
+                if let id = item["id"] as? String, !id.isEmpty {
+                    found.append(id)
+                }
+            }
+        }
+        if found.isEmpty, let arr = json["models"] as? [[String: Any]] {
+            for item in arr {
+                if let name = item["name"] as? String, !name.isEmpty {
+                    found.append(name)
+                }
+            }
+        }
+        return Array(Set(found)).sorted()
+    }
+
+    /// Fetches available models from the configured endpoint (`/v1/models`, falling back to Ollama `/api/tags`).
+    public static func fetchModels(endpoint: String, apiKey: String, timeout: TimeInterval = 5) async throws -> [String] {
+        guard let modelsURL = modelsEndpoint(from: endpoint) else {
+            throw LLMError.invalidEndpoint
+        }
+        let key = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
+
+        func query(_ url: URL) async -> [String] {
+            var req = URLRequest(url: url, timeoutInterval: timeout)
+            req.httpMethod = "GET"
+            if !key.isEmpty {
+                req.setValue("Bearer \(key)", forHTTPHeaderField: "Authorization")
+            }
+            guard let (data, resp) = try? await URLSession.shared.data(for: req),
+                  let http = resp as? HTTPURLResponse,
+                  (200...299).contains(http.statusCode) else {
+                return []
+            }
+            return parseModelsResponse(data)
+        }
+
+        let primary = await query(modelsURL)
+        if !primary.isEmpty { return primary }
+
+        if let tagsURL = ollamaTagsEndpoint(from: endpoint) {
+            let ollama = await query(tagsURL)
+            if !ollama.isEmpty { return ollama }
+        }
+        return []
+    }
+
+    /// Scans common local OpenAI/Ollama ports (Ollama 11434, LM Studio 1234, MLX/llama.cpp 8080, vLLM 8000).
+    public static func discoverLocalServer() async -> (endpoint: String, models: [String])? {
+        let candidates = [
+            "http://127.0.0.1:11434/v1/chat/completions",
+            "http://127.0.0.1:1234/v1/chat/completions",
+            "http://127.0.0.1:8080/v1/chat/completions",
+            "http://127.0.0.1:8000/v1/chat/completions"
+        ]
+        for candidate in candidates {
+            if let models = try? await fetchModels(endpoint: candidate, apiKey: "", timeout: 1.2),
+               !models.isEmpty {
+                return (candidate, models)
+            }
+        }
+        return nil
+    }
+
     public static func parseCompletionResponse(_ data: Data) throws -> String {
         guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any],
               let choices = json["choices"] as? [[String: Any]],

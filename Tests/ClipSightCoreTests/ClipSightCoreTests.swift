@@ -54,5 +54,14 @@ final class ClipSightCoreTests: XCTestCase {
         {"choices":[{"message":{"role":"assistant","content":"  Temizlenmiş çıktı  "}}]}
         """.data(using: .utf8)!
         XCTAssertEqual(try LLMClient.parseCompletionResponse(json), "Temizlenmiş çıktı")
+
+        XCTAssertEqual(
+            LLMClient.modelsEndpoint(from: "http://localhost:11434/v1/chat/completions")?.absoluteString,
+            "http://localhost:11434/v1/models"
+        )
+        let openaiModels = #"{"data":[{"id":"gpt-4o-mini"},{"id":"gpt-4o"}]}"#.data(using: .utf8)!
+        XCTAssertEqual(LLMClient.parseModelsResponse(openaiModels), ["gpt-4o", "gpt-4o-mini"])
+        let ollamaModels = #"{"models":[{"name":"qwen2.5:7b"},{"name":"llama3.2:3b"}]}"#.data(using: .utf8)!
+        XCTAssertEqual(LLMClient.parseModelsResponse(ollamaModels), ["llama3.2:3b", "qwen2.5:7b"])
     }
 }
